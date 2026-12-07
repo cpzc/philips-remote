@@ -1,0 +1,33 @@
+# App build output, dependencies and signing files are covered by app/.gitignore.
+
+# Secrets: never commit
+live-test/secrets/
+credentials/
+credentials.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.jks
+*.mobileprovision
+
+# Raw network captures from the live test (home LAN details): local only
+live-test/logs/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Build artifacts
+*.ipa
+*.apk
+*.aab
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
