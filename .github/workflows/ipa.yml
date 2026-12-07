@@ -1,0 +1,85 @@
+name: ipa
+
+# Builds an unsigned standalone IPA (Release, JavaScript bundled in).
+# Start it from the Actions tab or with `gh workflow run ipa.yml`. Give a
+# tag such as v1.1.0 to also publish the IPA on a GitHub Release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish the IPA under (leave empty for a build only)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.13'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Use the newest Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Install dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Generate the iOS project
+        working-directory: app
+        env:
+          CI: '1'
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Build the app without signing
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          WORKSPACE="$(ls -d *.xcworkspace | head -1)"
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "${WORKSPACE%.xcworkspace}" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tail -n 40
+
+      - name: Package the IPA
+        working-directory: app/ios
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/PhilipsRemote-unsigned.ipa" Payload
+          ls -lh "$GITHUB_WORKSPACE/PhilipsRemote-unsigned.ipa"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PhilipsRemote-unsigned-ipa
+          path: PhilipsRemote-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Publish the IPA on a release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Philips Remote $TAG" --generate-notes
+          gh release upload "$TAG" PhilipsRemote-unsigned.ipa --clobber
