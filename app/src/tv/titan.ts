@@ -227,3 +227,38 @@ export function switchToHdmi(ip: string, creds: TitanCreds, n: number, hdmiCount
     await key(RC.ok);
   });
 }
+
+/**
+ * Typing into apps that draw their own keyboard (YouTube): the `keyboard` topic types into
+ * whatever is focused. Confirmed on the 40PFS6000 in YouTube search: `{"opcode":0,"text":"ab"}`
+ * types a whole string, `{"opcode":1}` is one backspace. (JointSpace per-letter unicode keys answer
+ * 200 there but YouTube ignores them.) Keeps one session open while the Type sheet is up.
+ */
+export class TitanKeyboard {
+  private session: Promise<TitanSession> | null = null;
+
+  constructor(private readonly ip: string, private readonly creds: TitanCreds) {}
+
+  private async get(): Promise<TitanSession> {
+    if (this.session) {
+      const s = await this.session.catch(() => null);
+      if (s?.open) return s;
+    }
+    this.session = TitanSession.open(this.ip, this.creds);
+    return this.session;
+  }
+
+  async type(text: string): Promise<void> {
+    if (text) await (await this.get()).request('keyboard', { opcode: 0, text });
+  }
+
+  async backspace(count = 1): Promise<void> {
+    const s = await this.get();
+    for (let i = 0; i < count; i++) await s.request('keyboard', { opcode: 1, text: '' });
+  }
+
+  close() {
+    this.session?.then((s) => s.close(), () => {});
+    this.session = null;
+  }
+}

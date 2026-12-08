@@ -1,15 +1,18 @@
 // "Type on TV" sheet. Two ways to reach the TV:
 // - field: the TV has a native text field focused (/input/textentry is requested) → mirror the
 //   whole string into it, and Send presses OK.
-// - keys: an app draws its own keyboard (e.g. YouTube) → send each typed character as a unicode
-//   key event, in order; deletions send a backspace character. Send just closes, because OK would
-//   press whatever key is focused on the app's own keyboard.
+// - keys: an app draws its own keyboard (e.g. YouTube) → send what was typed, in order, over the
+//   Titan `keyboard` topic when the TV is paired for app access (the only way YouTube takes text),
+//   else as JointSpace unicode key events (ignored by YouTube on the 40PFS6000). Deletions send
+//   backspaces. Send just closes, because OK would press whatever key is focused on the app's own
+//   keyboard.
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTv } from '@/tv/store';
+import { TitanKeyboard } from '@/tv/titan';
 import { GlassButton } from '@/ui/glass';
 import { Icon } from '@/ui/icon';
 import { T } from '@/ui/text';
@@ -20,18 +23,29 @@ const BACKSPACE = '\b';
 
 const NOTES: Record<Mode, string> = {
   field: 'Letters appear on the TV as you type',
-  keys: 'Typing into the app on the TV, one letter at a time',
+  keys: 'Typing into the app on the TV',
 };
 
 export default function TypeSheet() {
   const insets = useSafeAreaInsets();
-  const { client, sendKey } = useTv();
+  const { client, current, titanReady, sendKey } = useTv();
   const [text, setText] = useState('');
   const [mode, setMode] = useState<Mode>('keys');
   const [error, setError] = useState<string | null>(null);
   const sent = useRef(''); // what the TV has received so far (keys mode)
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const fieldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keyboard = useRef<TitanKeyboard | null>(null);
+
+  useEffect(() => {
+    if (!titanReady || !current?.titan) return;
+    const kb = new TitanKeyboard(current.ip, current.titan);
+    keyboard.current = kb;
+    return () => {
+      kb.close();
+      keyboard.current = null;
+    };
+  }, [titanReady, current?.ip, current?.titan]);
 
   useEffect(() => {
     client?.textEntryState().then(
@@ -56,13 +70,21 @@ export default function TypeSheet() {
       let same = 0;
       while (same < prev.length && same < next.length && prev[same] === next[same]) same++;
       try {
-        for (let i = prev.length; i > same; i--) {
-          await client.sendUnicode(BACKSPACE);
-          sent.current = sent.current.slice(0, -1);
-        }
-        for (const ch of next.slice(same)) {
-          await client.sendUnicode(ch);
-          sent.current += ch;
+        const kb = keyboard.current;
+        if (kb) {
+          if (prev.length > same) await kb.backspace(prev.length - same);
+          sent.current = prev.slice(0, same);
+          await kb.type(next.slice(same));
+          sent.current = next;
+        } else {
+          for (let i = prev.length; i > same; i--) {
+            await client.sendUnicode(BACKSPACE);
+            sent.current = sent.current.slice(0, -1);
+          }
+          for (const ch of next.slice(same)) {
+            await client.sendUnicode(ch);
+            sent.current += ch;
+          }
         }
         setError(null);
       } catch (e) {
