@@ -158,7 +158,7 @@ final class TitanConnection {
       guard self.isOpen, let c = self.conn else { done(TitanError(code: "ERR_CLOSED", message: "Not connected to the TV")); return }
       let body = mqttString(topic) + varint(0) + Array(payload.utf8)
       c.send(content: Data([0x30] + varint(body.count) + body), completion: .contentProcessed { err in
-        done(err.map { TitanError(code: "ERR_NETWORK", message: /usr/bin/bash.localizedDescription) })
+        done(err.map { TitanError(code: "ERR_NETWORK", message: $0.localizedDescription) })
       })
     }
   }
