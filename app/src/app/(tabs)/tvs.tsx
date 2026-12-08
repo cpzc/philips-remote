@@ -10,7 +10,7 @@ import { HardwareVolume } from '@/../modules/hardware-volume';
 import { useTvDiscovery, type FoundTv } from '@/tv/discovery';
 import type { SavedTv } from '@/tv/storage';
 import { useTv, type TvStatus } from '@/tv/store';
-import { titanAvailable } from '@/tv/titan';
+import { DEFAULT_HDMI_INPUTS, titanAvailable } from '@/tv/titan';
 import { Button } from '@/ui/button';
 import { GlassButton } from '@/ui/glass';
 import { toneFor } from '@/ui/glow';
@@ -229,7 +229,7 @@ export default function TvsScreen() {
                     <Row
                       icon="rectangle.connected.to.line.below"
                       title="HDMI Inputs"
-                      value={String(current.hdmiInputs ?? 4)}
+                      value={String(current.hdmiInputs ?? DEFAULT_HDMI_INPUTS)}
                       chevron
                       onPress={() =>
                         Alert.alert('HDMI Inputs', 'How many HDMI entries does the TV’s Sources list show?', [

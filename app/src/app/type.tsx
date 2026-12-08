@@ -37,15 +37,21 @@ export default function TypeSheet() {
   const fieldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const keyboard = useRef<TitanKeyboard | null>(null);
 
+  // One keyboard session per TV login; other TV changes (e.g. the Wi-Fi wake flag) don't reconnect.
+  const titan = titanReady ? current?.titan : undefined;
+  const ip = current?.ip;
+  const titanUser = titan?.username;
   useEffect(() => {
-    if (!titanReady || !current?.titan) return;
-    const kb = new TitanKeyboard(current.ip, current.titan);
+    if (!titan || !ip) return;
+    const kb = new TitanKeyboard(ip, titan);
     keyboard.current = kb;
     return () => {
       kb.close();
       keyboard.current = null;
     };
-  }, [titanReady, current?.ip, current?.titan]);
+    // Reconnect only when the TV or its login changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ip, titanUser]);
 
   useEffect(() => {
     client?.textEntryState().then(

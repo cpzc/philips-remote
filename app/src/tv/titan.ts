@@ -201,11 +201,17 @@ export function setWakeOnWifi(ip: string, creds: TitanCreds, enable: boolean): P
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** HDMI entries in the 40PFS6000's Sources list (seen on the TV; the macro below switched it to HDMI 1, 2026-12-08). */
+export const DEFAULT_HDMI_INPUTS = 3;
+
 /**
- * Switches to HDMI n (1-based) by walking the TV's Sources drawer, which has no API.
- * The drawer is a vertical list that doesn't wrap and opens on the current source, with the HDMI
- * inputs last: go to the bottom, step up to HDMI n, press OK. `hdmiCount` is how many HDMI
- * entries the drawer lists. Never land on Screen mirroring (Miracast drops the TV off the network).
+ * Switches to HDMI n (1-based) by walking the TV's Sources list, which has no API.
+ * The list is vertical, doesn't wrap, opens on the current source and ends with the HDMI inputs.
+ * On the 40PFS6000: Home, Satellite, Antenna, Streaming, USB, Network, HDMI 1, HDMI 2, HDMI 3
+ * (no Screen mirroring entry). So: go to the bottom (Down ×12 covers any start), step up to HDMI n,
+ * press OK. `hdmiCount` is how many HDMI entries the list shows; too high a count would step past
+ * HDMI 1 onto Network/USB (other Titan TVs also list Screen mirroring, which drops the TV off the
+ * network), so the count is a per-TV setting.
  */
 export function switchToHdmi(ip: string, creds: TitanCreds, n: number, hdmiCount: number): Promise<void> {
   if (n < 1 || n > hdmiCount) return Promise.reject(new TitanError(`This TV has no HDMI ${n}`));

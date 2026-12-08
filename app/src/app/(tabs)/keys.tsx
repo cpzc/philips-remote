@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FEATURED } from '@/tv/catalog';
 import type { TvKey } from '@/tv/keys';
 import { useTv } from '@/tv/store';
-import { titanAvailable } from '@/tv/titan';
+import { DEFAULT_HDMI_INPUTS, titanAvailable } from '@/tv/titan';
 import { AppLogo } from '@/ui/app-logo';
 import { Button } from '@/ui/button';
 import { Icon } from '@/ui/icon';
@@ -60,7 +60,7 @@ export default function KeysScreen() {
   const { current, sendKey, openApp, switchHdmi, titanReady, busy, lastError } = useTv();
   const market = current?.titan?.market;
   const apps = titanReady ? FEATURED.filter((a) => !NL_ONLY.has(a.code) || !market || market === 'NL') : FEATURED.filter((a) => a.dial);
-  const hdmiCount = current?.hdmiInputs ?? 4;
+  const hdmiCount = current?.hdmiInputs ?? DEFAULT_HDMI_INPUTS;
   const land = useWide();
   const side = useSidePadding();
   // Width of one column: the whole content in portrait, half of it (less the gutter) in landscape.

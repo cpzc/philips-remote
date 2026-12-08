@@ -18,7 +18,7 @@ export type SavedTv = {
   creds: Credentials;
   /** Titan OS MQTT login (apps, HDMI, Wi-Fi wake). Absent until the second pairing. */
   titan?: TitanCreds;
-  /** How many HDMI entries the TV's Sources list shows (for the HDMI buttons). */
+  /** How many HDMI entries the TV's Sources list shows (for the HDMI buttons; default 3). */
   hdmiInputs?: number;
 };
 

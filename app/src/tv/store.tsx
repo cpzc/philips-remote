@@ -13,7 +13,7 @@ import type { CatalogApp, FeaturedApp } from './catalog';
 import { launchApp } from './dial';
 import type { TvKey } from './keys';
 import { loadTvs, removeTv, saveCurrentId, saveTv, type SavedTv } from './storage';
-import { getWakeOnWifi, launchTitanApp, setWakeOnWifi as setTitanWakeOnWifi, switchToHdmi, titanAvailable, TitanError } from './titan';
+import { DEFAULT_HDMI_INPUTS, getWakeOnWifi, launchTitanApp, setWakeOnWifi as setTitanWakeOnWifi, switchToHdmi, titanAvailable, TitanError } from './titan';
 import { wakeOnLan } from './wol';
 
 export type TvStatus = 'none' | 'checking' | 'online' | 'offline' | 'unpaired';
@@ -209,7 +209,7 @@ export function TvProvider({ children }: { children: ReactNode }) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       setBusy(`Switching to HDMI ${n}…`);
       setLastError(null);
-      switchToHdmi(current.ip, current.titan, n, current.hdmiInputs ?? 4)
+      switchToHdmi(current.ip, current.titan, n, current.hdmiInputs ?? DEFAULT_HDMI_INPUTS)
         .then(
           () => {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

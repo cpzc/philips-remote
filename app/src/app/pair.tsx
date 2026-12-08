@@ -14,8 +14,8 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSeque
 
 import { probeSystem, type TvSystem } from '@/tv/client';
 import { grantPairing, requestPairing, type PairSession } from '@/tv/pairing';
-import { finishTitanPairing, startTitanPairing, titanAvailable, TitanError, type TitanPairing } from '@/tv/titan';
 import { useTv } from '@/tv/store';
+import { DEFAULT_HDMI_INPUTS, finishTitanPairing, startTitanPairing, titanAvailable, TitanError, type TitanPairing } from '@/tv/titan';
 import { Button } from '@/ui/button';
 import { GlassButton } from '@/ui/glass';
 import { Icon } from '@/ui/icon';
@@ -187,7 +187,7 @@ export default function PairSheet() {
       try {
         const titan = await finishTitanPairing(ip, p, code);
         const tv = tvs.find((t) => t.id === id);
-        await updateTv(id, { titan, hdmiInputs: tv?.hdmiInputs ?? 4 });
+        await updateTv(id, { titan, hdmiInputs: tv?.hdmiInputs ?? DEFAULT_HDMI_INPUTS });
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         router.dismissTo('/');
       } catch (e) {
