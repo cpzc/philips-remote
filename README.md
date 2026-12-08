@@ -41,6 +41,7 @@
 - Remote with a swipe touchpad, OK, Back, Home, Options and the TV's settings menu
 - Number, playback and colour keys, plus Source, Guide and Subtitles
 - Opens any app in Titan OS's catalog, such as Disney+, Stremio, Netflix and YouTube, after a second pairing code (without it, Netflix, YouTube and Prime Video still open over [DIAL](https://en.wikipedia.org/wiki/Discovery_and_Launch))
+- All Apps: recently opened apps, the TV's own categories, search and an A–Z index; pin any app to the Keys tab. The list is kept on the phone, so it opens at once
 - HDMI 1–4 buttons that switch inputs through the TV's Sources menu
 - Wake with iPhone also switches on the TV's own "Switch on with Wi-Fi" setting
 - Type on the TV from the iPhone keyboard, including YouTube and Netflix search

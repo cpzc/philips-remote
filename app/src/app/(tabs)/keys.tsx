@@ -3,10 +3,11 @@
 // MQTT once the TV is paired for app access; before that only the three DIAL apps show.
 // Landscape: two columns, apps and numbers on the leading side, the rest on the trailing side.
 import type { SFSymbol } from 'expo-symbols';
-import { ActivityIndicator, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FEATURED } from '@/tv/catalog';
+import { FEATURED, featured, type CatalogApp } from '@/tv/catalog';
 import type { TvKey } from '@/tv/keys';
 import { useTv } from '@/tv/store';
 import { DEFAULT_HDMI_INPUTS, titanAvailable } from '@/tv/titan';
@@ -20,8 +21,8 @@ import { ScrollEdge } from '@/ui/scroll-edge';
 import { T } from '@/ui/text';
 import { color, icon, margin, radius, space } from '@/ui/theme';
 
-// Dutch-only apps among the featured ones; hidden for TVs in other markets.
-const NL_ONLY = new Set(['npo_start', 'videoland']);
+// Without app access only the DIAL apps open.
+const DIAL_APPS = FEATURED.filter((a) => a.dial);
 
 // All confirmed on the 40PFS6000 by pressing them. QuickMenu = the remote's settings button.
 const TV_KEYS: { key: TvKey; label: string; icon: SFSymbol }[] = [
@@ -57,9 +58,15 @@ export default function KeysScreen() {
   const insets = useSafeAreaInsets();
   const bottom = useTabBarClearance();
   const { width } = useWindowDimensions();
-  const { current, sendKey, openApp, switchHdmi, titanReady, busy, lastError } = useTv();
-  const market = current?.titan?.market;
-  const apps = titanReady ? FEATURED.filter((a) => !NL_ONLY.has(a.code) || !market || market === 'NL') : FEATURED.filter((a) => a.dial);
+  const { current, sendKey, openApp, opening, pinned, togglePin, switchHdmi, titanReady, busy, lastError } = useTv();
+  const apps: CatalogApp[] = titanReady ? pinned : DIAL_APPS;
+  const unpin = (a: CatalogApp) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Alert.alert(`Remove ${a.name} from Keys?`, 'You can pin it again in All Apps.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => togglePin(a) },
+    ]);
+  };
   const hdmiCount = current?.hdmiInputs ?? DEFAULT_HDMI_INPUTS;
   const land = useWide();
   const side = useSidePadding();
@@ -73,14 +80,32 @@ export default function KeysScreen() {
   const lead = (
     <>
       <Heading first={land}>Apps</Heading>
-        <View style={styles.grid}>
-          {apps.map((a) => (
-            <PressScale key={a.code} label={`Open ${a.name}`} onPress={() => openApp(a)} style={[styles.app, { width: col3 }]}>
-              <AppLogo source={a.logo} name={a.name} size={56} />
-              <T v="footnote" numberOfLines={1} style={styles.appLabel}>{a.name}</T>
-            </PressScale>
-          ))}
-        </View>
+        {apps.length > 0 ? (
+          <View style={styles.grid}>
+            {apps.map((a) => (
+              <PressScale
+                key={a.code}
+                label={opening === a.code ? `Opening ${a.name}` : `Open ${a.name}`}
+                hint={titanReady ? 'Touch and hold to remove it from Keys' : undefined}
+                disabled={!!opening}
+                onPress={() => openApp(a).catch(() => {})}
+                onLongPress={titanReady ? () => unpin(a) : undefined}
+                style={[styles.app, { width: col3 }, !!opening && opening !== a.code && { opacity: 0.5 }]}>
+                <View>
+                  <AppLogo source={featured(a.code)?.logo} uri={a.icon} name={a.name} size={56} />
+                  {opening === a.code && (
+                    <View style={styles.appOpening}>
+                      <ActivityIndicator color="#fff" />
+                    </View>
+                  )}
+                </View>
+                <T v="footnote" numberOfLines={1} style={styles.appLabel}>{a.name}</T>
+              </PressScale>
+            ))}
+          </View>
+        ) : (
+          <T v="footnote" tint="label2" style={styles.noPins}>No apps here yet. Pin the ones you use in All Apps.</T>
+        )}
         {titanReady ? (
           <Key height={48} width={column} r={radius.key} label="All apps" onPress={openAllApps} contentStyle={styles.allApps} style={{ marginTop: GAP }}>
             <Icon name="square.grid.2x2" size={icon.m} color={color.label} />
@@ -234,7 +259,16 @@ const styles = StyleSheet.create({
     gap: space.s,
     boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
   },
-  appLabel: { fontWeight: '500' },
+  appLabel: { fontWeight: '500', paddingHorizontal: space.xs },
+  appOpening: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 56 * 0.225,
+    borderCurve: 'continuous',
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  noPins: { paddingHorizontal: space.xs },
   allApps: { flexDirection: 'row', gap: space.s },
   setup: {
     flexDirection: 'row',

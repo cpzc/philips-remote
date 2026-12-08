@@ -17,7 +17,7 @@ export function AppLogo({ source, uri, name, size = 40 }: { source?: number; uri
       </View>
     );
   }
-  return <Image source={source ?? { uri }} contentFit="cover" transition={150} accessibilityIgnoresInvertColors style={box} />;
+  return <Image source={source ?? { uri }} contentFit="cover" transition={150} cachePolicy="memory-disk" accessibilityIgnoresInvertColors style={box} />;
 }
 
 const styles = StyleSheet.create({

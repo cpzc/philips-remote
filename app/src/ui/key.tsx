@@ -80,10 +80,10 @@ export function Key({ label, onPress, children, repeat, raised, disabled, select
 }
 
 /** A pressable that only scales and lights (for rows of tiles that draw their own surface). */
-export function PressScale({ onPress, label, children, style, disabled }: { onPress: () => void; label: string; children: ReactNode; style?: StyleProp<ViewStyle>; disabled?: boolean }) {
+export function PressScale({ onPress, onLongPress, label, hint, children, style, disabled }: { onPress: () => void; onLongPress?: () => void; label: string; hint?: string; children: ReactNode; style?: StyleProp<ViewStyle>; disabled?: boolean }) {
   const p = usePress(0.96);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPressIn={p.down} onPressOut={p.up} onPress={onPress}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} disabled={disabled} onPressIn={p.down} onPressOut={p.up} onPress={onPress} onLongPress={onLongPress} delayLongPress={400}>
       <Animated.View style={[style, p.style]}>{children}</Animated.View>
     </Pressable>
   );

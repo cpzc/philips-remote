@@ -9,8 +9,9 @@ import { AppState } from 'react-native';
 import { HardwareVolume } from '@/../modules/hardware-volume';
 
 import { TvClient, TvError, type Volume } from './client';
-import type { CatalogApp, FeaturedApp } from './catalog';
+import { defaultPins, featured, refreshCatalog, toCatalogApp, type CatalogApp } from './catalog';
 import { launchApp } from './dial';
+import { readJson, writeJson } from './json-file';
 import type { TvKey } from './keys';
 import { loadTvs, removeTv, saveCurrentId, saveTv, type SavedTv } from './storage';
 import { DEFAULT_HDMI_INPUTS, getWakeOnWifi, launchTitanApp, setWakeOnWifi as setTitanWakeOnWifi, switchToHdmi, titanAvailable, TitanError } from './titan';
@@ -36,7 +37,15 @@ export type TvState = {
   updateTv: (id: string, patch: Partial<SavedTv>) => Promise<void>;
   forgetTv: (id: string) => Promise<void>;
   sendKey: (key: TvKey) => void;
-  openApp: (app: CatalogApp | FeaturedApp) => void;
+  /** Opens an app on the TV; resolves once the TV has accepted it, rejects with a readable error. */
+  openApp: (app: CatalogApp) => Promise<void>;
+  /** The app being opened (its code), or null. */
+  opening: string | null;
+  /** The current TV's apps on the Keys tab: the user's pins, or the featured ones until they pin. */
+  pinned: CatalogApp[];
+  /** The current TV's last opened apps, newest first. */
+  recent: CatalogApp[];
+  togglePin: (app: CatalogApp) => void;
   switchHdmi: (n: number) => void;
   /** Wake with iPhone on/off. With app access, turning it on also switches on the TV's own "Switch on with Wi-Fi". */
   setWakeWithIphone: (enable: boolean) => Promise<void>;
@@ -49,6 +58,11 @@ export type TvState = {
 const Ctx = createContext<TvState | null>(null);
 
 const POLL_MS = 4000;
+const MAX_RECENT = 8;
+
+// Pinned and recent apps per TV id. Not secret, so a plain file rather than the Keychain.
+const PREFS_FILE = 'app-prefs.json';
+type AppPrefs = Record<string, { pinned?: CatalogApp[]; recent?: CatalogApp[] }>;
 
 function activityLabel(a: { id?: string; component?: { packageName?: string } }): string | null {
   const id = a.id ?? a.component?.packageName;
@@ -66,6 +80,10 @@ export function TvProvider({ children }: { children: ReactNode }) {
   const [activity, setActivity] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
+  const [prefs, setPrefs] = useState<AppPrefs>(() => readJson<AppPrefs>(PREFS_FILE) ?? {});
+  const prefsRef = useRef(prefs);
+  const prefsWrite = useRef<Promise<void>>(Promise.resolve());
   const volumeWrite = useRef<ReturnType<typeof setTimeout> | null>(null);
   const macTried = useRef(new Set<string>());
   const tvsRef = useRef<SavedTv[]>([]); // the latest list, ahead of renders (see commit below)
@@ -75,6 +93,26 @@ export function TvProvider({ children }: { children: ReactNode }) {
 
   const current = tvs.find((t) => t.id === currentId) ?? null;
   const titanReady = !!current?.titan && titanAvailable();
+  const tvPrefs = current ? prefs[current.id] : undefined;
+  const pinned = useMemo(() => tvPrefs?.pinned ?? defaultPins(current?.titan?.market), [tvPrefs?.pinned, current?.titan?.market]);
+  const recent = useMemo(() => tvPrefs?.recent ?? [], [tvPrefs?.recent]);
+
+  // Like the TV list: each change builds on the latest prefs and the file writes stay in order.
+  const changePrefs = useCallback((id: string, f: (p: AppPrefs[string]) => AppPrefs[string] | undefined) => {
+    const next = { ...prefsRef.current };
+    const v = f(next[id] ?? {});
+    if (v) next[id] = v;
+    else delete next[id];
+    prefsRef.current = next;
+    setPrefs(next);
+    prefsWrite.current = prefsWrite.current.then(() => writeJson(PREFS_FILE, next));
+  }, []);
+
+  // Fetch the app list in the background once app access is there, so All Apps opens at once.
+  const titanCreds = titanReady ? current?.titan : undefined;
+  useEffect(() => {
+    if (titanCreds) refreshCatalog(titanCreds).catch(() => {});
+  }, [titanCreds]);
   const client = useMemo(
     () => (current ? new TvClient(current.ip, current.apiVersion, current.creds) : null),
     // Rebuild only when the connection details change.
@@ -179,35 +217,59 @@ export function TvProvider({ children }: { children: ReactNode }) {
     [client, fail, refresh],
   );
 
+  const openingRef = useRef(false);
   const openApp = useCallback(
-    (app: CatalogApp | FeaturedApp) => {
-      if (!current) return;
+    async (app: CatalogApp) => {
+      if (!current) throw new TitanError('Choose a TV first');
+      if (openingRef.current) return;
+      openingRef.current = true;
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      const dial = 'dial' in app ? app.dial : undefined;
+      setOpening(app.code);
+      const tv = current;
+      const dial = featured(app.code)?.dial;
       const viaDial = () => {
         if (!dial) throw new TitanError(`Set up app access for this TV to open ${app.name}`);
-        return launchApp(current.ip, dial);
+        return launchApp(tv.ip, dial);
       };
-      const launch =
-        current.titan && titanAvailable()
-          ? launchTitanApp(current.ip, current.titan, app).catch((e: TitanError) => {
-              // DIAL still opens the big three if the Titan channel is down; a refused login means re-pair.
-              if (e.kind !== 'auth' && dial) return viaDial();
-              throw e;
-            })
-          : Promise.resolve().then(viaDial);
-      launch.then(
-        () => {
-          setLastError(null);
-          setTimeout(refresh, 2500);
-        },
-        (e: Error) => {
-          setLastError(e.message);
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        },
-      );
+      try {
+        if (tv.titan && titanAvailable()) {
+          await launchTitanApp(tv.ip, tv.titan, app).catch((e: TitanError) => {
+            // DIAL still opens the big three if the Titan channel is down; a refused login means re-pair.
+            if (e.kind !== 'auth' && dial) return viaDial();
+            throw e;
+          });
+        } else {
+          await viaDial();
+        }
+        setLastError(null);
+        const entry = toCatalogApp(app);
+        changePrefs(tv.id, (p) => ({ ...p, recent: [entry, ...(p?.recent ?? []).filter((r) => r.code !== app.code)].slice(0, MAX_RECENT) }));
+        setTimeout(refresh, 2500);
+      } catch (e) {
+        const msg = (e as Error).message || `${app.name} didn’t open`;
+        setLastError(msg);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        throw new Error(msg);
+      } finally {
+        openingRef.current = false;
+        setOpening(null);
+      }
     },
-    [current, refresh],
+    [current, refresh, changePrefs],
+  );
+
+  const togglePin = useCallback(
+    (app: CatalogApp) => {
+      if (!current) return;
+      Haptics.selectionAsync();
+      const market = current.titan?.market;
+      changePrefs(current.id, (p) => {
+        const list = p?.pinned ?? defaultPins(market);
+        const next = list.some((a) => a.code === app.code) ? list.filter((a) => a.code !== app.code) : [...list, toCatalogApp(app)];
+        return { ...p, pinned: next };
+      });
+    },
+    [current, changePrefs],
   );
 
   const busyRef = useRef(false);
@@ -359,18 +421,19 @@ export function TvProvider({ children }: { children: ReactNode }) {
     async (id: string) => {
       const next = tvsRef.current.filter((t) => t.id !== id);
       await commit(next, () => removeTv(id, next));
+      changePrefs(id, () => undefined);
       if (currentId === id) {
         const nid = next[0]?.id ?? null;
         setCurrentId(nid);
         await saveCurrentId(nid);
       }
     },
-    [commit, currentId],
+    [commit, currentId, changePrefs],
   );
 
   const value: TvState = {
-    loaded, tvs, current, client, status, volume, activity, lastError, titanReady, busy,
-    selectTv, addTv, updateTv, forgetTv, sendKey, openApp, switchHdmi, setWakeWithIphone, setVolume, toggleMute, power, refresh,
+    loaded, tvs, current, client, status, volume, activity, lastError, titanReady, busy, opening, pinned, recent,
+    selectTv, addTv, updateTv, forgetTv, sendKey, openApp, togglePin, switchHdmi, setWakeWithIphone, setVolume, toggleMute, power, refresh,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
