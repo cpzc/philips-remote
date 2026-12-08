@@ -38,7 +38,8 @@ export type TvState = {
   sendKey: (key: TvKey) => void;
   openApp: (app: CatalogApp | FeaturedApp) => void;
   switchHdmi: (n: number) => void;
-  setWakeOnWifi: (enable: boolean) => Promise<void>;
+  /** Wake with iPhone on/off. With app access, turning it on also switches on the TV's own "Switch on with Wi-Fi". */
+  setWakeWithIphone: (enable: boolean) => Promise<void>;
   setVolume: (value: number) => void;
   toggleMute: () => void;
   power: () => void;
@@ -107,14 +108,20 @@ export function TvProvider({ children }: { children: ReactNode }) {
       setLastError(null);
       client.currentActivity().then((a) => setActivity(activityLabel(a)), () => setActivity(null));
       const tv = currentRef.current;
-      // Once per session: the MAC for Wake-on-LAN and whether the TV has it switched on.
-      if (tv && !macTried.current.has(tv.id)) {
-        macTried.current.add(tv.id);
+      // Once per session (and again after app-access pairing): the MAC for Wake-on-LAN and whether
+      // the TV has "Switch on with Wi-Fi" on. With app access, Wake with iPhone keeps it on.
+      const once = tv ? `${tv.id}:${tv.titan?.username ?? ''}` : '';
+      if (tv && !macTried.current.has(once)) {
+        macTried.current.add(once);
         const id = tv.id;
         client.networkInfo().then(
           async (info) => {
+            const titan = tv.titan && titanAvailable() ? tv.titan : null;
             // JointSpace's per-interface flag can lag; the Titan setting is the one the TV acts on.
-            const wol = tv.titan && titanAvailable() ? await getWakeOnWifi(tv.ip, tv.titan).catch(() => null) : null;
+            let wol = titan ? await getWakeOnWifi(tv.ip, titan).catch(() => null) : null;
+            if (titan && wol === false && tv.wakeWithIphone) {
+              wol = await setTitanWakeOnWifi(tv.ip, titan, true).then(() => true, () => false);
+            }
             const patch: Partial<SavedTv> = {};
             if (info && info.mac !== tv.mac) patch.mac = info.mac;
             const enabled = wol ?? info?.wol;
@@ -291,13 +298,16 @@ export function TvProvider({ children }: { children: ReactNode }) {
     client.sendKey('Standby').then(() => setTimeout(refresh, 2500), fail);
   }, [client, current, status, refresh, fail]);
 
-  const setWakeOnWifi = useCallback(
+  const setWakeWithIphone = useCallback(
     async (enable: boolean) => {
-      if (!current?.titan || !titanAvailable()) return;
-      const id = current.id;
-      await setTitanWakeOnWifi(current.ip, current.titan, enable);
-      const now = await getWakeOnWifi(current.ip, current.titan).catch(() => enable);
-      await updateTvRef.current(id, { wolEnabled: now ?? enable });
+      if (!current) return;
+      const tv = current;
+      await updateTvRef.current(tv.id, { wakeWithIphone: enable });
+      // Turning it off leaves the TV's own setting alone (it's harmless, and the TV remote may rely on it).
+      if (!enable || !tv.titan || !titanAvailable()) return;
+      await setTitanWakeOnWifi(tv.ip, tv.titan, true);
+      const now = await getWakeOnWifi(tv.ip, tv.titan).catch(() => true);
+      await updateTvRef.current(tv.id, { wakeWithIphone: true, wolEnabled: now ?? true });
     },
     [current],
   );
@@ -350,7 +360,7 @@ export function TvProvider({ children }: { children: ReactNode }) {
 
   const value: TvState = {
     loaded, tvs, current, client, status, volume, activity, lastError, titanReady, busy,
-    selectTv, addTv, updateTv, forgetTv, sendKey, openApp, switchHdmi, setWakeOnWifi, setVolume, toggleMute, power, refresh,
+    selectTv, addTv, updateTv, forgetTv, sendKey, openApp, switchHdmi, setWakeWithIphone, setVolume, toggleMute, power, refresh,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

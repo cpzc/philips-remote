@@ -27,7 +27,7 @@ const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 export default function TvsScreen() {
   const insets = useSafeAreaInsets();
   const bottom = useTabBarClearance();
-  const { tvs, current, status, activity, titanReady, selectTv, updateTv, forgetTv, power, setWakeOnWifi } = useTv();
+  const { tvs, current, status, activity, titanReady, selectTv, updateTv, forgetTv, power, setWakeWithIphone } = useTv();
   const { found, permissionDenied } = useTvDiscovery(true);
   const land = useWide();
   const side = useSidePadding();
@@ -151,39 +151,24 @@ export default function TvsScreen() {
                   subtitle={
                     !current.mac
                       ? 'Available once the TV reports its network address'
-                      : current.wolEnabled === false
-                        ? titanReady
-                          ? 'Turn on “Switch On with Wi‑Fi” below first'
-                          : 'On the TV, turn on “Switch on with Wi‑Fi” (Settings › Wireless and networks)'
-                        : 'The power button turns the TV on over Wi‑Fi'
+                      : titanReady
+                        ? 'The power button turns the TV on over Wi‑Fi. Keeps the TV’s “Switch on with Wi‑Fi” setting on.'
+                        : current.wolEnabled === false
+                          ? 'On the TV, turn on “Switch on with Wi‑Fi” (Settings › Wireless and networks), or set up App Access below to do it from here'
+                          : 'The power button turns the TV on over Wi‑Fi'
                   }
                   trailing={
                     <Switch
                       value={current.wakeWithIphone && !!current.mac}
                       disabled={!current.mac}
-                      onValueChange={(v) => updateTv(current.id, { wakeWithIphone: v })}
+                      onValueChange={(v) =>
+                        setWakeWithIphone(v).catch((e: Error) => Alert.alert('Couldn’t turn on “Switch on with Wi‑Fi” on the TV', e.message))
+                      }
                       trackColor={{ true: color.green }}
                       accessibilityLabel="Wake with iPhone"
                     />
                   }
                 />
-                {titanReady && (
-                  <Row
-                    icon="wifi"
-                    title="Switch On with Wi‑Fi"
-                    subtitle="The TV’s own setting: lets the iPhone wake it from standby"
-                    trailing={
-                      <Switch
-                        value={current.wolEnabled === true}
-                        onValueChange={(v) =>
-                          setWakeOnWifi(v).catch((e: Error) => Alert.alert('Couldn’t change the TV setting', e.message))
-                        }
-                        trackColor={{ true: color.green }}
-                        accessibilityLabel="Switch on with Wi-Fi"
-                      />
-                    }
-                  />
-                )}
                 <Row
                   icon="speaker.wave.2.fill"
                   title="iPhone Volume Buttons"
@@ -207,8 +192,8 @@ export default function TvsScreen() {
                 footer={
                   <T v="footnote" tint="label2">
                     {current.titan
-                      ? 'This iPhone can open any app on the TV and switch HDMI inputs. The HDMI buttons walk the TV’s Sources list, so set how many HDMI entries it shows.'
-                      : 'Pair once more with a code from the TV to open apps like Disney+ and Stremio and switch HDMI inputs.'}
+                      ? 'This iPhone can open any app on the TV, type into apps like YouTube and switch HDMI inputs. The HDMI buttons step through the TV’s Sources list, so set how many HDMI entries it shows.'
+                      : 'Pair once more with a code from the TV to open apps like Disney+ and Stremio, type into YouTube and Netflix, and switch HDMI inputs.'}
                   </T>
                 }>
                 <Group>

@@ -45,14 +45,15 @@ export default function AppsSheet() {
     router.back();
   };
 
-  return (
-    <View style={styles.root}>
+  // The header and search are the list's pinned header: in an iOS form sheet a list laid out under
+  // separate views scrolled up beneath them (seen on the iPhone), so they live inside it.
+  const header = (
+    <View style={styles.top}>
       <View style={styles.header}>
         <GlassButton icon="xmark" label="Close" onPress={() => router.back()} />
         <T v="headline" style={styles.headerTitle}>All Apps</T>
         <View style={{ width: 44 }} />
       </View>
-
       <View style={styles.search}>
         <Icon name="magnifyingglass" size={icon.s} color={color.label3} />
         <TextInput
@@ -71,60 +72,67 @@ export default function AppsSheet() {
           accessibilityLabel="Search apps"
         />
       </View>
+    </View>
+  );
 
-      {!shown ? (
-        <View style={styles.center}>
-          {error ? (
-            <>
-              <T v="subhead" tint="label2" style={{ textAlign: 'center' }}>{error}</T>
-              <Button
-                title="Try Again"
-                size="medium"
-                variant="tinted"
-                onPress={() => {
-                  setError(null);
-                  setAttempt((n) => n + 1);
-                }}
-              />
-            </>
-          ) : (
-            <ActivityIndicator color={color.label2} />
-          )}
-        </View>
-      ) : (
-        <FlatList
-          data={shown}
-          keyExtractor={(a) => a.code}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: insets.bottom + space.xl }}
-          ListEmptyComponent={<T v="subhead" tint="label2" style={{ textAlign: 'center', marginTop: space.xxl }}>No apps match “{query.trim()}”</T>}
-          ListFooterComponent={
-            shown.length > 0 ? (
-              <T v="footnote" tint="label3" style={{ textAlign: 'center', marginTop: space.l }}>
-                Apps that aren’t installed on the TV show a message there.
-              </T>
-            ) : undefined
-          }
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => open(item)}
-              accessibilityRole="button"
-              accessibilityLabel={`Open ${item.name}`}
-              style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surface }]}>
-              <AppLogo uri={item.icon} name={item.name} size={40} />
-              <T v="body" numberOfLines={1} style={{ flex: 1 }}>{item.name}</T>
-              <Icon name="arrow.up.forward.app" size={icon.s} color={color.label3} />
-            </Pressable>
-          )}
-        />
-      )}
+  const status = error ? (
+    <View style={styles.center}>
+      <T v="subhead" tint="label2" style={{ textAlign: 'center' }}>{error}</T>
+      <Button
+        title="Try Again"
+        size="medium"
+        variant="tinted"
+        onPress={() => {
+          setError(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
+    </View>
+  ) : !shown ? (
+    <View style={styles.center}>
+      <ActivityIndicator color={color.label2} />
+    </View>
+  ) : (
+    <T v="subhead" tint="label2" style={{ textAlign: 'center', marginTop: space.xxl }}>No apps match “{query.trim()}”</T>
+  );
+
+  return (
+    <View style={styles.root}>
+      <FlatList
+        data={shown ?? []}
+        keyExtractor={(a) => a.code}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        stickyHeaderIndices={[0]}
+        ListHeaderComponent={header}
+        ListEmptyComponent={status}
+        contentContainerStyle={{ paddingBottom: insets.bottom + space.xl }}
+        ListFooterComponent={
+          shown && shown.length > 0 ? (
+            <T v="footnote" tint="label3" style={{ textAlign: 'center', marginTop: space.l }}>
+              Apps that aren’t installed on the TV show a message there.
+            </T>
+          ) : undefined
+        }
+        renderItem={({ item }) => (
+          <Pressable
+            onPress={() => open(item)}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${item.name}`}
+            style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surface }]}>
+            <AppLogo uri={item.icon} name={item.name} size={40} />
+            <T v="body" numberOfLines={1} style={{ flex: 1 }}>{item.name}</T>
+            <Icon name="arrow.up.forward.app" size={icon.s} color={color.label3} />
+          </Pressable>
+        )}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.sheet },
+  top: { backgroundColor: color.sheet, paddingBottom: space.s },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.l, paddingTop: space.xl },
   headerTitle: { flex: 1, textAlign: 'center' },
   search: {
@@ -133,7 +141,6 @@ const styles = StyleSheet.create({
     gap: space.s,
     marginHorizontal: space.l,
     marginTop: space.l,
-    marginBottom: space.s,
     paddingHorizontal: space.m,
     height: 40,
     borderRadius: radius.m,
@@ -141,6 +148,6 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
   },
   input: { flex: 1, color: color.label, ...type.body, paddingVertical: 0 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.l, padding: space.xxl },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s, paddingHorizontal: space.s, borderRadius: radius.m, borderCurve: 'continuous' },
+  center: { alignItems: 'center', justifyContent: 'center', gap: space.l, padding: space.xxl, marginTop: space.xxl },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s, paddingHorizontal: space.s, marginHorizontal: space.l, borderRadius: radius.m, borderCurve: 'continuous' },
 });

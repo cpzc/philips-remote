@@ -42,8 +42,8 @@
 - Number, playback and colour keys, plus Source, Guide and Subtitles
 - Opens any app in Titan OS's catalog, such as Disney+, Stremio, Netflix and YouTube, after a second pairing code (without it, Netflix, YouTube and Prime Video still open over [DIAL](https://en.wikipedia.org/wiki/Discovery_and_Launch))
 - HDMI 1–4 buttons that switch inputs through the TV's Sources menu
-- Turns the TV's "Switch on with Wi-Fi" setting on or off
-- Type on the TV from the iPhone keyboard
+- Wake with iPhone also switches on the TV's own "Switch on with Wi-Fi" setting
+- Type on the TV from the iPhone keyboard, including YouTube and Netflix search
 - The iPhone's volume buttons change the TV volume
 - Finds TVs on your Wi-Fi and pairs with the PIN shown on the TV
 
