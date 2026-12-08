@@ -27,7 +27,10 @@ export type TvState = {
   status: TvStatus;
   volume: Volume | null;
   activity: string | null;
+  /** The last thing that went wrong; clears itself after a few seconds. */
   lastError: string | null;
+  /** A wake packet went out and the TV hasn't answered yet. */
+  waking: boolean;
   /** The TV is paired for Titan MQTT and this build can use it (apps, HDMI, Wi-Fi wake). */
   titanReady: boolean;
   /** A longer action in progress ("Switching to HDMI 2…"), or null. */
@@ -58,6 +61,8 @@ export type TvState = {
 const Ctx = createContext<TvState | null>(null);
 
 const POLL_MS = 4000;
+const ERROR_MS = 8000;
+const WAKE_MS = 20000;
 const MAX_RECENT = 8;
 
 // Pinned and recent apps per TV id. Not secret, so a plain file rather than the Keychain.
@@ -80,6 +85,7 @@ export function TvProvider({ children }: { children: ReactNode }) {
   const [activity, setActivity] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [waking, setWaking] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<AppPrefs>(() => readJson<AppPrefs>(PREFS_FILE) ?? {});
   const prefsRef = useRef(prefs);
@@ -197,6 +203,34 @@ export function TvProvider({ children }: { children: ReactNode }) {
       sub.remove();
     };
   }, [client, refresh]);
+
+  // Messages don't outstay their moment: an error clears after a few seconds.
+  useEffect(() => {
+    if (!lastError) return;
+    const t = setTimeout(() => setLastError(null), ERROR_MS);
+    return () => clearTimeout(t);
+  }, [lastError]);
+
+  // Waking ends when the TV answers, or after WAKE_MS with a hint about the TV's setting.
+  const statusRef = useRef(status);
+  useEffect(() => {
+    statusRef.current = status;
+  });
+  const [shownWakeStatus, setShownWakeStatus] = useState(status);
+  if (waking && shownWakeStatus !== status) {
+    setShownWakeStatus(status);
+    if (status === 'online' || status === 'unpaired') setWaking(false);
+  }
+  useEffect(() => {
+    if (!waking) return;
+    const t = setTimeout(() => {
+      setWaking(false);
+      if (statusRef.current !== 'online') {
+        setLastError('The TV didn’t wake up. On the TV, check that “Switch on with Wi‑Fi” is on.');
+      }
+    }, WAKE_MS);
+    return () => clearTimeout(t);
+  }, [waking]);
 
   const fail = useCallback((e: unknown) => {
     const err = e as TvError;
@@ -347,13 +381,23 @@ export function TvProvider({ children }: { children: ReactNode }) {
   const power = useCallback(() => {
     if (!client || !current) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    if (status === 'offline') {
+    // Still checking (the first seconds after opening the app) counts as off: a wake packet to a TV
+    // that is on does nothing, but Standby to one that is off just fails.
+    if (status === 'offline' || status === 'checking') {
       if (current.wakeWithIphone && current.mac) {
-        setLastError(current.wolEnabled === false ? 'Waking… (if nothing happens, turn on “Switch on with Wi-Fi” in the TV’s network settings)' : 'Waking the TV…');
-        wakeOnLan(current.mac, current.ip).then(() => {
-          setTimeout(refresh, 3000);
-          setTimeout(refresh, 7000);
-        }, fail);
+        setLastError(null);
+        setWaking(true);
+        wakeOnLan(current.mac, current.ip).then(
+          () => {
+            setTimeout(refresh, 3000);
+            setTimeout(refresh, 7000);
+            setTimeout(refresh, 12000);
+          },
+          (e: Error) => {
+            setWaking(false);
+            fail(e);
+          },
+        );
       } else {
         setLastError(current.mac ? 'Wake with iPhone is off for this TV' : 'This TV can’t be woken from the iPhone yet: turn it on once with its remote');
       }
@@ -432,7 +476,7 @@ export function TvProvider({ children }: { children: ReactNode }) {
   );
 
   const value: TvState = {
-    loaded, tvs, current, client, status, volume, activity, lastError, titanReady, busy, opening, pinned, recent,
+    loaded, tvs, current, client, status, volume, activity, lastError, waking, titanReady, busy, opening, pinned, recent,
     selectTv, addTv, updateTv, forgetTv, sendKey, openApp, togglePin, switchHdmi, setWakeWithIphone, setVolume, toggleMute, power, refresh,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

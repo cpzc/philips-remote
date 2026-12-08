@@ -125,8 +125,7 @@ export default function AppsSheet() {
 
   const openingApp = opening ? (catalog?.apps.find((a) => a.code === opening) ?? recent.find((a) => a.code === opening)) : undefined;
 
-  // The header, search and filters are the list's pinned header: in an iOS form sheet a list laid
-  // out under separate views scrolled up beneath them (seen on the iPhone), so they live inside it.
+  // The header, search and filters are the list's pinned header, so the A–Z index can measure it.
   const header = (
     <View style={styles.top} onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)}>
       <View style={styles.header}>

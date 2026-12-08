@@ -58,7 +58,7 @@ export default function KeysScreen() {
   const insets = useSafeAreaInsets();
   const bottom = useTabBarClearance();
   const { width } = useWindowDimensions();
-  const { current, sendKey, openApp, opening, pinned, togglePin, switchHdmi, titanReady, busy, lastError } = useTv();
+  const { current, sendKey, openApp, opening, pinned, togglePin, switchHdmi, titanReady, busy, lastError, waking } = useTv();
   const apps: CatalogApp[] = titanReady ? pinned : DIAL_APPS;
   const unpin = (a: CatalogApp) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -148,6 +148,12 @@ export default function KeysScreen() {
               </View>
             )}
           </>
+        )}
+        {waking && (
+          <View style={styles.error} accessibilityLiveRegion="polite">
+            <ActivityIndicator size="small" color={color.label3} />
+            <T v="footnote" tint="label2">Waking the TV…</T>
+          </View>
         )}
         {lastError && (
           <View style={styles.error}>

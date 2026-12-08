@@ -29,10 +29,10 @@ export default function RootLayout() {
               name="type"
               options={{ presentation: 'formSheet', sheetAllowedDetents: [0.3, 0.6], sheetGrabberVisible: true, sheetCornerRadius: 38, contentStyle: { backgroundColor: color.sheet } }}
             />
-            <Stack.Screen
-              name="apps"
-              options={{ presentation: 'formSheet', sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 38, contentStyle: { backgroundColor: color.sheet } }}
-            />
+            {/* A page sheet, not a formSheet: react-native-screens forces a formSheet's first scroll view to
+                the sheet's frame, which put the app list under its header (first build) and then off
+                screen entirely (iPhone, 2026-12-08). */}
+            <Stack.Screen name="apps" options={{ presentation: 'modal', contentStyle: { backgroundColor: color.sheet } }} />
             <Stack.Screen name="diagnostics" options={{ presentation: 'modal', contentStyle: { backgroundColor: color.sheet } }} />
           </Stack>
           </PreviewFrame>

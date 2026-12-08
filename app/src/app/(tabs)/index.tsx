@@ -41,7 +41,7 @@ export default function RemoteScreen() {
   const { width, height } = useWindowDimensions();
   const land = useLandscape();
   const side = useSidePadding();
-  const { current, status, activity, volume, sendKey, power, lastError, setVolume, toggleMute } = useTv();
+  const { current, status, activity, volume, sendKey, power, lastError, waking, setVolume, toggleMute } = useTv();
 
   // Size the clickpad to the space left once the fixed parts are placed (SE to Pro Max).
   const headerH = 44 + space.s + 20;
@@ -53,7 +53,7 @@ export default function RemoteScreen() {
   const deckWidth = Math.max(pad + 24, 300);
   const deckMid = deckWidth - rocker.width * 2 - 32;
   const offline = status === 'offline';
-  const line = lastError && status !== 'online' ? lastError : statusText(status, activity);
+  const line = waking ? 'Waking the TV…' : lastError && status !== 'online' ? lastError : statusText(status, activity);
   const statusLine = current && (
     <View style={styles.statusRow} accessibilityLiveRegion="polite">
       <View style={[styles.dot, { backgroundColor: status === 'online' ? color.green : status === 'unpaired' ? color.amber : color.label4 }]} />
