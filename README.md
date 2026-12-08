@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Download-IPA-1E6EF4?style=for-the-badge&logo=apple&logoColor=white" alt="Download IPA"></a>
+  <a href="../../releases/latest"><img src=".github/download.svg" width="220" height="52" alt="Download IPA"></a>
 </p>
 
 <p align="center">
