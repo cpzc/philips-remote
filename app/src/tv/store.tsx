@@ -1,5 +1,7 @@
 // App-wide TV state: saved TVs, the current TV, its live status (online, volume, activity) and
-// actions (keys, volume, power). Status is refreshed every few seconds while the app is active.
+// actions (keys, volume, power, apps, HDMI). Status is refreshed every few seconds while the app is
+// active. Apps and HDMI go over Titan MQTT (titan.ts) once the TV is paired for it; without that,
+// Netflix / YouTube / Prime still open over DIAL.
 import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
@@ -7,9 +9,11 @@ import { AppState } from 'react-native';
 import { HardwareVolume } from '@/../modules/hardware-volume';
 
 import { TvClient, TvError, type Volume } from './client';
-import { launchApp, type StreamingApp } from './dial';
+import type { CatalogApp, FeaturedApp } from './catalog';
+import { launchApp } from './dial';
 import type { TvKey } from './keys';
 import { loadTvs, removeTv, saveCurrentId, saveTv, type SavedTv } from './storage';
+import { getWakeOnWifi, launchTitanApp, setWakeOnWifi as setTitanWakeOnWifi, switchToHdmi, titanAvailable, TitanError } from './titan';
 import { wakeOnLan } from './wol';
 
 export type TvStatus = 'none' | 'checking' | 'online' | 'offline' | 'unpaired';
@@ -23,12 +27,18 @@ export type TvState = {
   volume: Volume | null;
   activity: string | null;
   lastError: string | null;
+  /** The TV is paired for Titan MQTT and this build can use it (apps, HDMI, Wi-Fi wake). */
+  titanReady: boolean;
+  /** A longer action in progress ("Switching to HDMI 2…"), or null. */
+  busy: string | null;
   selectTv: (id: string) => void;
   addTv: (tv: SavedTv) => Promise<void>;
   updateTv: (id: string, patch: Partial<SavedTv>) => Promise<void>;
   forgetTv: (id: string) => Promise<void>;
   sendKey: (key: TvKey) => void;
-  openApp: (app: StreamingApp) => void;
+  openApp: (app: CatalogApp | FeaturedApp) => void;
+  switchHdmi: (n: number) => void;
+  setWakeOnWifi: (enable: boolean) => Promise<void>;
   setVolume: (value: number) => void;
   toggleMute: () => void;
   power: () => void;
@@ -54,12 +64,14 @@ export function TvProvider({ children }: { children: ReactNode }) {
   const [volume, setVol] = useState<Volume | null>(null);
   const [activity, setActivity] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const volumeWrite = useRef<ReturnType<typeof setTimeout> | null>(null);
   const macTried = useRef(new Set<string>());
   const updateTvRef = useRef<(id: string, patch: Partial<SavedTv>) => Promise<void>>(async () => {});
   const currentRef = useRef<SavedTv | null>(null);
 
   const current = tvs.find((t) => t.id === currentId) ?? null;
+  const titanReady = !!current?.titan && titanAvailable();
   const client = useMemo(
     () => (current ? new TvClient(current.ip, current.apiVersion, current.creds) : null),
     // Rebuild only when the connection details change.
@@ -100,8 +112,14 @@ export function TvProvider({ children }: { children: ReactNode }) {
         macTried.current.add(tv.id);
         const id = tv.id;
         client.networkInfo().then(
-          (info) => {
-            if (info && (info.mac !== tv.mac || info.wol !== tv.wolEnabled)) updateTvRef.current(id, { mac: info.mac, wolEnabled: info.wol });
+          async (info) => {
+            // JointSpace's per-interface flag can lag; the Titan setting is the one the TV acts on.
+            const wol = tv.titan && titanAvailable() ? await getWakeOnWifi(tv.ip, tv.titan).catch(() => null) : null;
+            const patch: Partial<SavedTv> = {};
+            if (info && info.mac !== tv.mac) patch.mac = info.mac;
+            const enabled = wol ?? info?.wol;
+            if (enabled !== undefined && enabled !== tv.wolEnabled) patch.wolEnabled = enabled;
+            if (Object.keys(patch).length) updateTvRef.current(id, patch);
           },
           () => {},
         );
@@ -152,10 +170,24 @@ export function TvProvider({ children }: { children: ReactNode }) {
   );
 
   const openApp = useCallback(
-    (app: StreamingApp) => {
+    (app: CatalogApp | FeaturedApp) => {
       if (!current) return;
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      launchApp(current.ip, app).then(
+      const dial = 'dial' in app ? app.dial : undefined;
+      const viaDial = () => {
+        if (!dial) throw new TitanError(`Set up app access for this TV to open ${app.name}`);
+        return launchApp(current.ip, dial);
+      };
+      const launch =
+        current.titan && titanAvailable()
+          ? launchTitanApp(current.ip, current.titan, app).catch((e: TitanError) => {
+              // DIAL still opens the big three if the Titan channel is down; a refused login means re-pair.
+              if (e.kind === 'auth') throw new TitanError('The TV no longer accepts this iPhone for apps. Pair app access again in TVs.');
+              if (dial) return viaDial();
+              throw e;
+            })
+          : Promise.resolve().then(viaDial);
+      launch.then(
         () => {
           setLastError(null);
           setTimeout(refresh, 2500);
@@ -165,6 +197,33 @@ export function TvProvider({ children }: { children: ReactNode }) {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         },
       );
+    },
+    [current, refresh],
+  );
+
+  const busyRef = useRef(false);
+  const switchHdmi = useCallback(
+    (n: number) => {
+      if (!current?.titan || !titanAvailable() || busyRef.current) return;
+      busyRef.current = true;
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      setBusy(`Switching to HDMI ${n}…`);
+      setLastError(null);
+      switchToHdmi(current.ip, current.titan, n, current.hdmiInputs ?? 4)
+        .then(
+          () => {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            setTimeout(refresh, 1500);
+          },
+          (e: Error) => {
+            setLastError(e.message);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+          },
+        )
+        .finally(() => {
+          busyRef.current = false;
+          setBusy(null);
+        });
     },
     [current, refresh],
   );
@@ -232,6 +291,17 @@ export function TvProvider({ children }: { children: ReactNode }) {
     client.sendKey('Standby').then(() => setTimeout(refresh, 2500), fail);
   }, [client, current, status, refresh, fail]);
 
+  const setWakeOnWifi = useCallback(
+    async (enable: boolean) => {
+      if (!current?.titan || !titanAvailable()) return;
+      const id = current.id;
+      await setTitanWakeOnWifi(current.ip, current.titan, enable);
+      const now = await getWakeOnWifi(current.ip, current.titan).catch(() => enable);
+      await updateTvRef.current(id, { wolEnabled: now ?? enable });
+    },
+    [current],
+  );
+
   const selectTv = useCallback((id: string) => {
     setCurrentId(id);
     saveCurrentId(id);
@@ -279,8 +349,8 @@ export function TvProvider({ children }: { children: ReactNode }) {
   );
 
   const value: TvState = {
-    loaded, tvs, current, client, status, volume, activity, lastError,
-    selectTv, addTv, updateTv, forgetTv, sendKey, openApp, setVolume, toggleMute, power, refresh,
+    loaded, tvs, current, client, status, volume, activity, lastError, titanReady, busy,
+    selectTv, addTv, updateTv, forgetTv, sendKey, openApp, switchHdmi, setWakeOnWifi, setVolume, toggleMute, power, refresh,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -10,13 +10,14 @@ import { HardwareVolume } from '@/../modules/hardware-volume';
 import { useTvDiscovery, type FoundTv } from '@/tv/discovery';
 import type { SavedTv } from '@/tv/storage';
 import { useTv, type TvStatus } from '@/tv/store';
+import { titanAvailable } from '@/tv/titan';
 import { Button } from '@/ui/button';
 import { GlassButton } from '@/ui/glass';
 import { toneFor } from '@/ui/glow';
 import { Icon } from '@/ui/icon';
 import { useWide, useSidePadding, useTabBarClearance } from '@/ui/layout';
 import { Group, Row, Section } from '@/ui/list';
-import { openPairing } from '@/ui/nav';
+import { openAppAccessPairing, openPairing } from '@/ui/nav';
 import { ScrollEdge } from '@/ui/scroll-edge';
 import { T } from '@/ui/text';
 import { color, icon, margin, radius, space, toneColor } from '@/ui/theme';
@@ -26,7 +27,7 @@ const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 export default function TvsScreen() {
   const insets = useSafeAreaInsets();
   const bottom = useTabBarClearance();
-  const { tvs, current, status, activity, selectTv, updateTv, forgetTv, power } = useTv();
+  const { tvs, current, status, activity, titanReady, selectTv, updateTv, forgetTv, power, setWakeOnWifi } = useTv();
   const { found, permissionDenied } = useTvDiscovery(true);
   const land = useWide();
   const side = useSidePadding();
@@ -151,7 +152,9 @@ export default function TvsScreen() {
                     !current.mac
                       ? 'Available once the TV reports its network address'
                       : current.wolEnabled === false
-                        ? 'On the TV, turn on “Switch on with Wi‑Fi” (Settings › Wireless and networks)'
+                        ? titanReady
+                          ? 'Turn on “Switch On with Wi‑Fi” below first'
+                          : 'On the TV, turn on “Switch on with Wi‑Fi” (Settings › Wireless and networks)'
                         : 'The power button turns the TV on over Wi‑Fi'
                   }
                   trailing={
@@ -164,6 +167,23 @@ export default function TvsScreen() {
                     />
                   }
                 />
+                {titanReady && (
+                  <Row
+                    icon="wifi"
+                    title="Switch On with Wi‑Fi"
+                    subtitle="The TV’s own setting: lets the iPhone wake it from standby"
+                    trailing={
+                      <Switch
+                        value={current.wolEnabled === true}
+                        onValueChange={(v) =>
+                          setWakeOnWifi(v).catch((e: Error) => Alert.alert('Couldn’t change the TV setting', e.message))
+                        }
+                        trackColor={{ true: color.green }}
+                        accessibilityLabel="Switch on with Wi-Fi"
+                      />
+                    }
+                  />
+                )}
                 <Row
                   icon="speaker.wave.2.fill"
                   title="iPhone Volume Buttons"
@@ -180,6 +200,48 @@ export default function TvsScreen() {
                 />
               </Group>
             </Section>
+
+            {titanAvailable() && (
+              <Section
+                title="Apps and Inputs"
+                footer={
+                  <T v="footnote" tint="label2">
+                    {current.titan
+                      ? 'This iPhone can open any app on the TV and switch HDMI inputs. The HDMI buttons walk the TV’s Sources list, so set how many HDMI entries it shows.'
+                      : 'Pair once more with a code from the TV to open apps like Disney+ and Stremio and switch HDMI inputs.'}
+                  </T>
+                }>
+                <Group>
+                  <Row
+                    icon="square.grid.2x2"
+                    title="App Access"
+                    subtitle={current.titan ? 'Paired' : 'Not set up'}
+                    trailing={
+                      <Button
+                        title={current.titan ? 'Pair Again' : 'Set Up'}
+                        size="small"
+                        variant={current.titan ? 'gray' : 'tinted'}
+                        onPress={() => openAppAccessPairing(current.ip)}
+                      />
+                    }
+                  />
+                  {current.titan && (
+                    <Row
+                      icon="rectangle.connected.to.line.below"
+                      title="HDMI Inputs"
+                      value={String(current.hdmiInputs ?? 4)}
+                      chevron
+                      onPress={() =>
+                        Alert.alert('HDMI Inputs', 'How many HDMI entries does the TV’s Sources list show?', [
+                          ...[1, 2, 3, 4].map((n) => ({ text: String(n), onPress: () => updateTv(current.id, { hdmiInputs: n }) })),
+                          { text: 'Cancel', style: 'cancel' as const },
+                        ])
+                      }
+                    />
+                  )}
+                </Group>
+              </Section>
+            )}
 
             <Section>
               <Group>

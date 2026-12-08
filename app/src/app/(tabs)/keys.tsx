@@ -1,27 +1,27 @@
 // Keys: everything that doesn't belong on the remote's face, ordered by how often it's used:
-// streaming apps (DIAL), number pad, playback, TV functions, colour keys.
+// apps, HDMI inputs, number pad, playback, TV functions, colour keys. Apps and HDMI go over Titan
+// MQTT once the TV is paired for app access; before that only the three DIAL apps show.
 // Landscape: two columns, apps and numbers on the leading side, the rest on the trailing side.
 import type { SFSymbol } from 'expo-symbols';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { StreamingApp } from '@/tv/dial';
+import { FEATURED } from '@/tv/catalog';
 import type { TvKey } from '@/tv/keys';
 import { useTv } from '@/tv/store';
+import { titanAvailable } from '@/tv/titan';
 import { AppLogo } from '@/ui/app-logo';
+import { Button } from '@/ui/button';
 import { Icon } from '@/ui/icon';
 import { Key, PressScale } from '@/ui/key';
+import { openAllApps, openAppAccessPairing } from '@/ui/nav';
 import { useWide, useSidePadding, useTabBarClearance } from '@/ui/layout';
 import { ScrollEdge } from '@/ui/scroll-edge';
 import { T } from '@/ui/text';
 import { color, icon, margin, radius, space } from '@/ui/theme';
 
-// Streaming apps open through DIAL (tv/dial.ts); the TV has no key for them that works.
-const APPS: { app: StreamingApp; label: string }[] = [
-  { app: 'Netflix', label: 'Netflix' },
-  { app: 'YouTube', label: 'YouTube' },
-  { app: 'PrimeVideo', label: 'Prime Video' },
-];
+// Dutch-only apps among the featured ones; hidden for TVs in other markets.
+const NL_ONLY = new Set(['npo_start', 'videoland']);
 
 // All confirmed on the 40PFS6000 by pressing them. QuickMenu = the remote's settings button.
 const TV_KEYS: { key: TvKey; label: string; icon: SFSymbol }[] = [
@@ -57,7 +57,10 @@ export default function KeysScreen() {
   const insets = useSafeAreaInsets();
   const bottom = useTabBarClearance();
   const { width } = useWindowDimensions();
-  const { sendKey, openApp, lastError } = useTv();
+  const { current, sendKey, openApp, switchHdmi, titanReady, busy, lastError } = useTv();
+  const market = current?.titan?.market;
+  const apps = titanReady ? FEATURED.filter((a) => !NL_ONLY.has(a.code) || !market || market === 'NL') : FEATURED.filter((a) => a.dial);
+  const hdmiCount = current?.hdmiInputs ?? 4;
   const land = useWide();
   const side = useSidePadding();
   // Width of one column: the whole content in portrait, half of it (less the gutter) in landscape.
@@ -70,14 +73,57 @@ export default function KeysScreen() {
   const lead = (
     <>
       <Heading first={land}>Apps</Heading>
-        <View style={styles.row}>
-          {APPS.map((a) => (
-            <PressScale key={a.app} label={`Open ${a.label}`} onPress={() => openApp(a.app)} style={[styles.app, { width: col3 }]}>
-              <AppLogo app={a.app} size={56} />
-              <T v="footnote" numberOfLines={1} style={styles.appLabel}>{a.label}</T>
+        <View style={styles.grid}>
+          {apps.map((a) => (
+            <PressScale key={a.code} label={`Open ${a.name}`} onPress={() => openApp(a)} style={[styles.app, { width: col3 }]}>
+              <AppLogo source={a.logo} name={a.name} size={56} />
+              <T v="footnote" numberOfLines={1} style={styles.appLabel}>{a.name}</T>
             </PressScale>
           ))}
         </View>
+        {titanReady ? (
+          <Key height={48} width={column} r={radius.key} label="All apps" onPress={openAllApps} contentStyle={styles.allApps} style={{ marginTop: GAP }}>
+            <Icon name="square.grid.2x2" size={icon.m} color={color.label} />
+            <T v="body" style={{ fontWeight: '500' }}>All Apps</T>
+          </Key>
+        ) : (
+          current &&
+          titanAvailable() && (
+            <View style={styles.setup}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <T v="subhead" style={{ fontWeight: '600' }}>Disney+, Stremio and HDMI</T>
+                <T v="footnote" tint="label2">Enter one more code from the TV to open any app and switch inputs.</T>
+              </View>
+              <Button title="Set Up" size="small" variant="tinted" onPress={() => openAppAccessPairing(current.ip)} />
+            </View>
+          )
+        )}
+
+        {titanReady && hdmiCount > 0 && (
+          <>
+            <Heading>Inputs</Heading>
+            <View style={styles.grid}>
+              {Array.from({ length: hdmiCount }, (_, i) => i + 1).map((n) => (
+                <Key
+                  key={n}
+                  width={hdmiCount >= 4 ? col4 : col3}
+                  height={52}
+                  r={radius.key}
+                  label={`HDMI ${n}`}
+                  disabled={!!busy}
+                  onPress={() => switchHdmi(n)}>
+                  <T v="footnote" style={{ fontWeight: '600' }}>{`HDMI ${n}`}</T>
+                </Key>
+              ))}
+            </View>
+            {busy && (
+              <View style={styles.error}>
+                <ActivityIndicator size="small" color={color.label3} />
+                <T v="footnote" tint="label2">{busy}</T>
+              </View>
+            )}
+          </>
+        )}
         {lastError && (
           <View style={styles.error}>
             <Icon name="exclamationmark.triangle.fill" size={icon.xs} color={color.red} />
@@ -189,6 +235,18 @@ const styles = StyleSheet.create({
     boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
   },
   appLabel: { fontWeight: '500' },
+  allApps: { flexDirection: 'row', gap: space.s },
+  setup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.m,
+    marginTop: GAP,
+    padding: space.l,
+    backgroundColor: color.surface,
+    borderRadius: radius.l,
+    borderCurve: 'continuous',
+    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
+  },
   error: { flexDirection: 'row', gap: space.s, alignItems: 'center', marginTop: space.m, paddingHorizontal: space.xs },
   transport: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: space.xs },
   tile: { gap: space.s },

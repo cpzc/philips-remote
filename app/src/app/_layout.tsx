@@ -29,6 +29,10 @@ export default function RootLayout() {
               name="type"
               options={{ presentation: 'formSheet', sheetAllowedDetents: [0.3, 0.6], sheetGrabberVisible: true, sheetCornerRadius: 38, contentStyle: { backgroundColor: color.sheet } }}
             />
+            <Stack.Screen
+              name="apps"
+              options={{ presentation: 'formSheet', sheetAllowedDetents: [0.7, 1], sheetGrabberVisible: true, sheetCornerRadius: 38, contentStyle: { backgroundColor: color.sheet } }}
+            />
             <Stack.Screen name="diagnostics" options={{ presentation: 'modal', contentStyle: { backgroundColor: color.sheet } }} />
           </Stack>
           </PreviewFrame>

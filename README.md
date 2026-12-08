@@ -40,13 +40,15 @@
 
 - Remote with a swipe touchpad, OK, Back, Home, Options and the TV's settings menu
 - Number, playback and colour keys, plus Source, Guide and Subtitles
-- Opens Netflix, YouTube and Prime Video on the TV over [DIAL](https://en.wikipedia.org/wiki/Discovery_and_Launch)
+- Opens any app in Titan OS's catalog, such as Disney+, Stremio, Netflix and YouTube, after a second pairing code (without it, Netflix, YouTube and Prime Video still open over [DIAL](https://en.wikipedia.org/wiki/Discovery_and_Launch))
+- HDMI 1–4 buttons that switch inputs through the TV's Sources menu
+- Turns the TV's "Switch on with Wi-Fi" setting on or off
 - Type on the TV from the iPhone keyboard
 - The iPhone's volume buttons change the TV volume
 - Finds TVs on your Wi-Fi and pairs with the PIN shown on the TV
 
 > [!NOTE]
-> Built for [Titan OS](https://www.titanos.tv), the Linux-based platform on recent non-Android Philips TVs, and tested on a Philips 40PFS6000/12. The app talks to the TV over the Philips JointSpace API (v6), so other Titan OS models should work too, but each TV enables its own features and some buttons may do nothing on another model. Philips Android TVs are not supported.
+> Built for [Titan OS](https://www.titanos.tv), the Linux-based platform on recent non-Android Philips TVs, and tested on a Philips 40PFS6000/12. The app talks to the TV over the Philips JointSpace API (v6) and Titan OS's own local connection (the one the Titan OS Mobile app uses), so other Titan OS models should work too, but each TV enables its own features and some buttons may do nothing on another model. Philips Android TVs are not supported.
 
 ## Install for free
 
@@ -136,9 +138,10 @@ The IPA is built by the [`ipa` workflow](.github/workflows/ipa.yml) in GitHub Ac
 | Path | What it is |
 | --- | --- |
 | `app/src/app/` | Screens (expo-router) |
-| `app/src/tv/` | TV protocol: Digest auth, pairing, keys, DIAL, discovery, Wake-on-LAN |
+| `app/src/tv/` | TV protocol: Digest auth, pairing, keys, DIAL, Titan OS apps and HDMI, app catalog, discovery, Wake-on-LAN |
 | `app/src/ui/` | Shared UI components |
 | `app/modules/tv-http/` | Native HTTPS client for the TV's self-signed certificate (private-LAN hosts only) |
+| `app/modules/titan-mqtt/` | Native MQTT v5 over TLS client for Titan OS (trusts only the Titan OS root CA) |
 | `app/modules/hardware-volume/` | Maps the iPhone volume buttons to TV volume |
 
 ---

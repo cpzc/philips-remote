@@ -1,26 +1,26 @@
-// The real app icons for the streaming buttons (256 px PNGs from each app's App Store listing,
-// in assets/images/apps). The Netflix artwork came with a grey rim baked in, which is cropped off.
-import { Image, StyleSheet, type ImageSourcePropType } from 'react-native';
+// App icons for the app buttons. Featured apps use bundled 256 px PNGs (assets/images/apps: the
+// first three from each app's App Store listing, the rest from Titan's app catalog); the All Apps
+// list loads catalog icons from the network. The Netflix artwork came with a grey rim baked in,
+// which is cropped off.
+import { Image } from 'expo-image';
+import { StyleSheet, View } from 'react-native';
 
-import type { StreamingApp } from '@/tv/dial';
+import { T } from './text';
+import { color } from './theme';
 
-const ICONS: Record<StreamingApp, ImageSourcePropType> = {
-  Netflix: require('@/../assets/images/apps/netflix.png'),
-  YouTube: require('@/../assets/images/apps/youtube.png'),
-  PrimeVideo: require('@/../assets/images/apps/primevideo.png'),
-};
-
-export function AppLogo({ app, size = 40 }: { app: StreamingApp; size?: number }) {
-  return (
-    <Image
-      source={ICONS[app]}
-      accessibilityIgnoresInvertColors
-      resizeMode="cover"
-      style={[styles.icon, { width: size, height: size, borderRadius: size * 0.225 }]}
-    />
-  );
+export function AppLogo({ source, uri, name, size = 40 }: { source?: number; uri?: string; name?: string; size?: number }) {
+  const box = [styles.icon, { width: size, height: size, borderRadius: size * 0.225 }];
+  if (!source && !uri) {
+    return (
+      <View style={[box, styles.blank]}>
+        <T v="headline" style={{ color: color.label2 }}>{(name ?? '?').slice(0, 1).toUpperCase()}</T>
+      </View>
+    );
+  }
+  return <Image source={source ?? { uri }} contentFit="cover" transition={150} accessibilityIgnoresInvertColors style={box} />;
 }
 
 const styles = StyleSheet.create({
-  icon: { borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(127,127,127,0.35)' },
+  icon: { borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(127,127,127,0.35)', overflow: 'hidden' },
+  blank: { backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' },
 });

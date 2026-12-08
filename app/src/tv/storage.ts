@@ -2,6 +2,7 @@
 import * as SecureStore from 'expo-secure-store';
 
 import type { Credentials } from './client';
+import type { TitanCreds } from './titan';
 
 export type SavedTv = {
   id: string;
@@ -15,6 +16,10 @@ export type SavedTv = {
   volumeButtons?: boolean; // iPhone volume buttons control the TV while the app is open (default on)
   serviceName?: string; // Bonjour name, used to follow the TV if its IP changes
   creds: Credentials;
+  /** Titan OS MQTT login (apps, HDMI, Wi-Fi wake). Absent until the second pairing. */
+  titan?: TitanCreds;
+  /** How many HDMI entries the TV's Sources list shows (for the HDMI buttons). */
+  hdmiInputs?: number;
 };
 
 const INDEX = 'tvs.index';
