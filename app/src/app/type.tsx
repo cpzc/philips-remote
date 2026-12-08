@@ -25,6 +25,8 @@ const NOTES: Record<Mode, string> = {
   field: 'Letters appear on the TV as you type',
   keys: 'Typing into the app on the TV',
 };
+// Without app access only the old per-letter keys are left, which YouTube and Netflix ignore.
+const NO_APP_ACCESS = 'To type into YouTube or Netflix, set up App Access in TVs';
 
 export default function TypeSheet() {
   const insets = useSafeAreaInsets();
@@ -171,7 +173,7 @@ export default function TypeSheet() {
       </View>
       <View style={styles.noteRow} accessibilityLiveRegion="polite">
         <Icon name={error ? 'exclamationmark.triangle.fill' : mode === 'field' ? 'tv' : 'keyboard'} size={icon.xs} color={error ? color.red : color.label3} />
-        <T v="footnote" style={{ color: error ? color.red : color.label2, flexShrink: 1 }}>{error ?? NOTES[mode]}</T>
+        <T v="footnote" style={{ color: error ? color.red : color.label2, flexShrink: 1 }}>{error ?? (mode === 'keys' && !titan ? NO_APP_ACCESS : NOTES[mode])}</T>
       </View>
     </View>
   );

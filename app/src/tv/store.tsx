@@ -68,6 +68,8 @@ export function TvProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState<string | null>(null);
   const volumeWrite = useRef<ReturnType<typeof setTimeout> | null>(null);
   const macTried = useRef(new Set<string>());
+  const tvsRef = useRef<SavedTv[]>([]); // the latest list, ahead of renders (see commit below)
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
   const updateTvRef = useRef<(id: string, patch: Partial<SavedTv>) => Promise<void>>(async () => {});
   const currentRef = useRef<SavedTv | null>(null);
 
@@ -83,6 +85,7 @@ export function TvProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     loadTvs()
       .then(({ tvs: t, currentId: c }) => {
+        tvsRef.current = t;
         setTvs(t);
         setCurrentId(c);
       })
@@ -189,8 +192,7 @@ export function TvProvider({ children }: { children: ReactNode }) {
         current.titan && titanAvailable()
           ? launchTitanApp(current.ip, current.titan, app).catch((e: TitanError) => {
               // DIAL still opens the big three if the Titan channel is down; a refused login means re-pair.
-              if (e.kind === 'auth') throw new TitanError('The TV no longer accepts this iPhone for apps. Pair app access again in TVs.');
-              if (dial) return viaDial();
+              if (e.kind !== 'auth' && dial) return viaDial();
               throw e;
             })
           : Promise.resolve().then(viaDial);
@@ -317,26 +319,35 @@ export function TvProvider({ children }: { children: ReactNode }) {
     saveCurrentId(id);
   }, []);
 
+  // Changes build on the latest list (not the one from the last render) and reach the Keychain in
+  // order, so quick successive updates (pairing then app access, a toggle then the TV's reply)
+  // never drop each other.
+  const commit = useCallback((next: SavedTv[], write: () => Promise<void>) => {
+    tvsRef.current = next;
+    setTvs(next);
+    const done = writes.current.then(write);
+    writes.current = done.catch(() => {});
+    return done;
+  }, []);
+
   const addTv = useCallback(
     async (tv: SavedTv) => {
-      const next = [...tvs.filter((t) => t.id !== tv.id && t.ip !== tv.ip), tv];
-      await saveTv(tv, next);
-      setTvs(next);
+      const next = [...tvsRef.current.filter((t) => t.id !== tv.id && t.ip !== tv.ip), tv];
       setCurrentId(tv.id);
+      await commit(next, () => saveTv(tv, next));
       await saveCurrentId(tv.id);
     },
-    [tvs],
+    [commit],
   );
 
   const updateTv = useCallback(
     async (id: string, patch: Partial<SavedTv>) => {
-      const next = tvs.map((t) => (t.id === id ? { ...t, ...patch } : t));
+      const next = tvsRef.current.map((t) => (t.id === id ? { ...t, ...patch } : t));
       const tv = next.find((t) => t.id === id);
       if (!tv) return;
-      await saveTv(tv, next);
-      setTvs(next);
+      await commit(next, () => saveTv(tv, next));
     },
-    [tvs],
+    [commit],
   );
 
   useEffect(() => {
@@ -346,16 +357,15 @@ export function TvProvider({ children }: { children: ReactNode }) {
 
   const forgetTv = useCallback(
     async (id: string) => {
-      const next = tvs.filter((t) => t.id !== id);
-      await removeTv(id, next);
-      setTvs(next);
+      const next = tvsRef.current.filter((t) => t.id !== id);
+      await commit(next, () => removeTv(id, next));
       if (currentId === id) {
         const nid = next[0]?.id ?? null;
         setCurrentId(nid);
         await saveCurrentId(nid);
       }
     },
-    [tvs, currentId],
+    [commit, currentId],
   );
 
   const value: TvState = {

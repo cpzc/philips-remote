@@ -43,7 +43,7 @@ function asTitanError(e: unknown): TitanError {
   if (e instanceof TitanError) return e;
   const err = e as { code?: string; message?: string };
   const msg = err.message ?? 'Couldn’t reach the TV';
-  if (err.code === 'ERR_AUTH') return new TitanError(msg, 'auth');
+  if (err.code === 'ERR_AUTH') return new TitanError('The TV no longer accepts this iPhone for apps. Pair App Access again in TVs.', 'auth');
   if (err.code === 'ERR_TLS') return new TitanError(msg, 'unavailable');
   return new TitanError(msg, 'network');
 }
